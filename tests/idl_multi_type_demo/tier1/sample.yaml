@@ -1,0 +1,18 @@
+sample:
+  name: Zenbedded IDL multi-type demo (tier1)
+common:
+  tags: zenoh
+tests:
+  sample.zenbedded.idl_multi_type_demo.build:
+    build_only: true
+    platform_allow:
+      - native_sim/native/64
+      - esp32s3_devkitc/esp32s3/procpu
+
+  sample.zenbedded.idl_multi_type_demo.native_sim:
+    harness: pytest
+    platform_allow:
+      - native_sim/native/64
+    harness_config:
+      pytest_dut_scope: function
+      pytest_args: ["-o", "env=PYTEST_DISABLE_PLUGIN_AUTOLOAD=1"]
