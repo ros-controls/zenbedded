@@ -200,6 +200,30 @@ config ZENBEDDED_TIER2_SCHEMA_PATH
       The build system will read this file to auto-generate the C-header struct.
 
 # ==============================================================================
+# IDL-GENERATED FIXED-SIZE CODECS (Tier 1)
+# ==============================================================================
+
+config ZENBEDDED_IDL_TYPES
+    bool "Generate fixed-size CDR codecs from an IDL type model"
+    depends on ZENBEDDED_TIER_1
+    help
+      When enabled, the build runs tools/generate_idl_codecs.py on the JSON type
+      model named by ZENBEDDED_IDL_TYPES_PATH. It emits statically sized, typed
+      Codec headers (namespace zenbedded::idl) plus the RIHS ledger entries the
+      transport needs to declare matching topics. Every generated type must be
+      fixed after init(): primitives, fixed arrays, init-bounded sequences and
+      singular nested messages only. Nothing is allocated at runtime.
+
+config ZENBEDDED_IDL_TYPES_PATH
+    string "Path to the IDL type model JSON"
+    depends on ZENBEDDED_IDL_TYPES
+    default "config/idl_types.json"
+    help
+      Path to the JSON type model relative to the application's source directory.
+      Produce one with tools/pico_type_list_to_json.py (from the pico-ROS
+      example_types.h X-macro list) or any equivalent rosidl type description.
+
+# ==============================================================================
 # SYSTEM DEFAULTS
 # ==============================================================================
 

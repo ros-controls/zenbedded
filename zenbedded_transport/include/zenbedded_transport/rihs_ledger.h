@@ -31,7 +31,13 @@ static const zenbedded_rihs_mapping_t RIHS_LEDGER[] = {
   {"control_msgs::msg::dds_::JointCommand_",
    "RIHS01_6080a1df9d28b6badffa5efb27d4ba4ae657c4f6dd2b519b178a32db12405985"},
   {"sensor_msgs::msg::dds_::Imu_",
-   "RIHS01_7d9a00ff131080897a5ec7e26e315954b8eae3353c3f995c55faf71574000b5b"}};
+   "RIHS01_7d9a00ff131080897a5ec7e26e315954b8eae3353c3f995c55faf71574000b5b"},
+// IDL-generated type/RIHS entries. generate_idl_codecs.py skips the three
+// hand-written types above, so the ledger never gains a duplicate.
+#ifdef CONFIG_ZENBEDDED_IDL_TYPES
+#include "zenbedded_generated/rihs_entries.inc"
+#endif  // CONFIG_ZENBEDDED_IDL_TYPES
+};
 
 static inline const char * zenbedded_get_rihs_hash(const char * type_name)
 {
