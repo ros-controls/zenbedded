@@ -51,6 +51,19 @@
 //
 // A codec only needs to implement the direction(s) it's actually used for.
 // It Could have both read and write functions so its used for state/command codecs
+//
+// Every codec also publishes two compile-time facts used to size the per-endpoint
+// static buffers (ZenbeddedPublisher/ZenbeddedSubscriber):
+//
+//   static constexpr size_t kMaxPayloadSize;
+//       Upper bound on payload_size() for this type. The endpoint double buffers,
+//       scratch copies and periodic-publish temporary are all sized from this, so
+//       no codec ever depends on the shared CONFIG_ZENBEDDED_MAX_*_BUFFER_SIZE.
+//   static constexpr bool kSelfContained;
+//       True when write() fully defines every byte of the payload (so a slot can
+//       be rewritten in place without a stored template). Hand-written codecs that
+//       patch a template written at init() report false; IDL-generated codecs,
+//       which re-emit the whole message on every write(), report true.
 // -------------------------------------------------------------------------------------------
 
 // This class is a helper to check if a Codec is a valid Codec Type
@@ -105,6 +118,8 @@ struct RawCodec
   };
 
   static constexpr const char * ros2_msg_type = nullptr;
+  static constexpr size_t kMaxPayloadSize = sizeof(T);
+  static constexpr bool kSelfContained = true;
 
   using Value = T;
 
@@ -132,6 +147,10 @@ struct JointStateCodec
 {
   using Ctx = zcdr_joint_state_ctx_t;
   static constexpr const char * ros2_msg_type = "sensor_msgs::msg::dds_::JointState_";
+  // payload_size() is fixed after init() by num_joints, so the shared state buffer
+  // is the compile-time bound (init_pub_base() rejects anything larger anyway).
+  static constexpr size_t kMaxPayloadSize = CONFIG_ZENBEDDED_MAX_STATE_BUFFER_SIZE;
+  static constexpr bool kSelfContained = false;
 
   struct InitParams
   {
@@ -175,6 +194,10 @@ struct JointCommandCodec
 {
   using Ctx = zcdr_joint_command_ctx_t;
   static constexpr const char * ros2_msg_type = "control_msgs::msg::dds_::JointCommand_";
+  // payload_size() is fixed after init() by num_joints; the shared cmd buffer is
+  // the compile-time bound (init_sub_base() rejects anything larger anyway).
+  static constexpr size_t kMaxPayloadSize = CONFIG_ZENBEDDED_MAX_CMD_BUFFER_SIZE;
+  static constexpr bool kSelfContained = false;
 
   struct InitParams
   {

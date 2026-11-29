@@ -25,6 +25,10 @@
 #include "zenbedded_rcl/double_buffer.hpp"
 #include "zenbedded_transport/zenoh_transport.h"
 
+// Per-endpoint endpoint storage. Capacity is the codec's compile-time payload
+// bound (Codec::kMaxPayloadSize), so each typed publisher owns exactly the RAM it
+// needs instead of reserving the shared CONFIG_ZENBEDDED_MAX_STATE_BUFFER_SIZE.
+template <size_t Capacity>
 class ZenbeddedPublisherBase
 {
 public:
@@ -113,7 +117,7 @@ protected:
       return 0;
     }
     payload_size_ = payload_size;
-    if (payload_size_ > CONFIG_ZENBEDDED_MAX_STATE_BUFFER_SIZE)
+    if (payload_size_ > Capacity)
     {
       return -ENOMEM;
     }
@@ -162,7 +166,7 @@ protected:
       return;
     }
 
-    uint8_t tmp[CONFIG_ZENBEDDED_MAX_STATE_BUFFER_SIZE];
+    uint8_t tmp[Capacity];
     if (self->read_active_buffer(tmp, self->payload_size_))
     {
       self->publish_raw(tmp, self->payload_size_);
@@ -175,11 +179,11 @@ protected:
   }
 
 private:
-  zenbedded::DoubleByteBuffer<CONFIG_ZENBEDDED_MAX_STATE_BUFFER_SIZE> buffer_;
+  zenbedded::DoubleByteBuffer<Capacity> buffer_;
 };
 
 template <typename Codec>
-class ZenbeddedPublisher : public ZenbeddedPublisherBase
+class ZenbeddedPublisher : public ZenbeddedPublisherBase<Codec::kMaxPayloadSize>
 {
 public:
   using InitParams = typename Codec::InitParams;
@@ -190,44 +194,46 @@ public:
     static_assert(CheckCodec<Codec>::is_valid_state_codec, "Invalid Codec Type for Publisher!");
   }
 
+  static constexpr size_t kCapacity = Codec::kMaxPayloadSize;
+
   int init(const char * topic_name, const InitParams & params = {})
   {
-    if (initialized_)
+    if (this->initialized_)
     {
       return 0;
     }
 
-    reset_buffer();
+    this->reset_buffer();
 
-    Codec::init(ctx_, params, get_buffer_slot(0));
-    Codec::init(ctx_, params, get_buffer_slot(1));
+    Codec::init(ctx_, params, this->get_buffer_slot(0));
+    Codec::init(ctx_, params, this->get_buffer_slot(1));
     size_t size = Codec::payload_size(ctx_);
 
-    return init_pub_base(topic_name, Codec::ros2_msg_type, size);
+    return this->init_pub_base(topic_name, Codec::ros2_msg_type, size);
   }
 
   int publish(const Value & val)
   {
-    if (!initialized_)
+    if (!this->initialized_)
     {
       return -ENODEV;
     }
-    uint8_t tmp[CONFIG_ZENBEDDED_MAX_STATE_BUFFER_SIZE];
-    memcpy(tmp, get_buffer_slot(0), payload_size_);
+    uint8_t tmp[kCapacity];
+    memcpy(tmp, this->get_buffer_slot(0), this->payload_size_);
     Codec::write(ctx_, val, tmp);
-    return publish_raw(tmp, payload_size_);
+    return this->publish_raw(tmp, this->payload_size_);
   }
 
   void write_state(const Value & val)
   {
-    if (!initialized_)
+    if (!this->initialized_)
     {
       return;
     }
     int write_idx = 0;
-    uint8_t * buf = prepare_write_slot(write_idx);
+    uint8_t * buf = this->prepare_write_slot(write_idx);
     Codec::write(ctx_, val, buf);
-    commit_write_slot(write_idx);
+    this->commit_write_slot(write_idx);
   }
 
 private:

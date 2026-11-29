@@ -25,6 +25,10 @@
 #include "zenbedded_rcl/double_buffer.hpp"
 #include "zenbedded_transport/zenoh_transport.h"
 
+// Per-endpoint endpoint storage. Capacity is the codec's compile-time payload
+// bound (Codec::kMaxPayloadSize), so each typed subscriber owns exactly the RAM it
+// needs instead of reserving the shared CONFIG_ZENBEDDED_MAX_CMD_BUFFER_SIZE.
+template <size_t Capacity>
 class ZenbeddedSubscriberBase
 {
 public:
@@ -67,7 +71,7 @@ protected:
       return 0;
     }
     payload_size_ = payload_size;
-    if (payload_size_ > CONFIG_ZENBEDDED_MAX_CMD_BUFFER_SIZE)
+    if (payload_size_ > Capacity)
     {
       return -ENOMEM;
     }
@@ -97,12 +101,14 @@ protected:
   DispatchFn dispatch_user_cb_fn_ = nullptr;
 
 private:
-  zenbedded::DoubleByteBuffer<CONFIG_ZENBEDDED_MAX_CMD_BUFFER_SIZE> buffer_;
+  zenbedded::DoubleByteBuffer<Capacity> buffer_;
   atomic_t accepted_count_{};
 
   static void on_transport_cb(const uint8_t * payload, size_t size, void * user_data)
   {
     auto * self = static_cast<ZenbeddedSubscriberBase *>(user_data);
+    // Reject anything that is not exactly the size declared at init(): a mismatch
+    // means the peer used different init framing (e.g. a longer frame_id).
     if (!self || size != self->payload_size_)
     {
       return;
@@ -119,14 +125,17 @@ private:
 };
 
 template <typename Codec>
-class ZenbeddedSubscriber : public ZenbeddedSubscriberBase
+class ZenbeddedSubscriber : public ZenbeddedSubscriberBase<Codec::kMaxPayloadSize>
 {
 public:
   using InitParams = typename Codec::InitParams;
   using Value = typename Codec::Value;
   using CallbackFn = void (*)(const Value &, void * user_data);
 
-  ZenbeddedSubscriber() : ZenbeddedSubscriberBase(&ZenbeddedSubscriber::dispatch_thunk)
+  static constexpr size_t kCapacity = Codec::kMaxPayloadSize;
+
+  ZenbeddedSubscriber()
+  : ZenbeddedSubscriberBase<Codec::kMaxPayloadSize>(&ZenbeddedSubscriber::dispatch_thunk)
   {
     static_assert(CheckCodec<Codec>::is_valid_command_codec, "Invalid Codec Type for Subscriber!");
   }
@@ -135,34 +144,34 @@ public:
     const char * topic_name, CallbackFn cb = nullptr, void * user_data = nullptr,
     const InitParams & params = {})
   {
-    if (initialized_)
+    if (this->initialized_)
     {
       return 0;
     }
 
-    reset_buffer();
+    this->reset_buffer();
     cb_ = cb;
     cb_user_data_ = user_data;
 
-    uint8_t scratch[CONFIG_ZENBEDDED_MAX_CMD_BUFFER_SIZE];
+    uint8_t scratch[kCapacity];
     Codec::init(ctx_, params, scratch);
     size_t size = Codec::payload_size(ctx_);
 
-    return init_sub_base(topic_name, Codec::ros2_msg_type, size);
+    return this->init_sub_base(topic_name, Codec::ros2_msg_type, size);
   }
 
   bool take(Value & out)
   {
-    if (!initialized_)
+    if (!this->initialized_)
     {
       return false;
     }
-    uint8_t tmp[CONFIG_ZENBEDDED_MAX_CMD_BUFFER_SIZE];
-    if (!read_latest_raw(tmp, payload_size_))
+    uint8_t tmp[kCapacity];
+    if (!this->read_latest_raw(tmp, this->payload_size_))
     {
       return false;
     }
-    return Codec::read(ctx_, tmp, payload_size_, out);
+    return Codec::read(ctx_, tmp, this->payload_size_, out);
   }
 
 private:
