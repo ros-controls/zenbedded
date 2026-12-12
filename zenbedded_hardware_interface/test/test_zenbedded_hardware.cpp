@@ -60,6 +60,30 @@ protected:
     ASSERT_EQ(hw_->on_init(params), CallbackReturn::SUCCESS);
   }
 
+  bool feed_state_until_received(zenbedded::ZenbeddedHardware & hw)
+  {
+    zenbedded_state_t state_data;
+    state_data.motor_arm_position = 3.14;
+    state_data.pendulum_axis_position = 2.71;
+    auto buf = std::vector<uint8_t>(
+      reinterpret_cast<const uint8_t *>(&state_data),
+      reinterpret_cast<const uint8_t *>(&state_data) + sizeof(zenbedded_state_t));
+    for (int attempt = 0; attempt < 10; attempt++)
+    {
+      test_router_->put(zenoh::KeyExpr("joint_states"), buf);
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      if (hw.read(rclcpp::Time(0), rclcpp::Duration(0, 0)) != hardware_interface::return_type::OK)
+      {
+        return false;
+      }
+      if (hw.on_export_state_interfaces()[0]->get_optional().value_or(0) == 3.14)
+      {
+        return true;
+      }
+    }
+    return false;
+  }
+
   static std::unique_ptr<zenoh::Session> test_router_;
   std::unique_ptr<zenbedded::ZenbeddedHardware> hw_;
 };
@@ -498,4 +522,68 @@ TEST_F(TestZenbeddedHardware, write_after_deactivation_is_safe)
   ASSERT_EQ(hw_->on_deactivate(state), CallbackReturn::SUCCESS);
   EXPECT_EQ(
     hw_->write(rclcpp::Time(0), rclcpp::Duration(0, 0)), hardware_interface::return_type::OK);
+}
+
+TEST_F(TestZenbeddedHardware, states_are_nan_before_first_payload)
+{
+  for (const auto & si : hw_->on_export_state_interfaces())
+  {
+    EXPECT_TRUE(std::isnan(si->get_optional().value())) << si->get_name() << " after on_init";
+  }
+
+  rclcpp_lifecycle::State state(1, "unconfigured");
+  ASSERT_EQ(hw_->on_activate(state), CallbackReturn::SUCCESS);
+  EXPECT_EQ(
+    hw_->read(rclcpp::Time(0), rclcpp::Duration(0, 0)), hardware_interface::return_type::OK);
+  for (const auto & si : hw_->on_export_state_interfaces())
+  {
+    EXPECT_TRUE(std::isnan(si->get_optional().value())) << si->get_name() << " after read";
+  }
+
+  ASSERT_TRUE(feed_state_until_received(*hw_));
+  auto si = hw_->on_export_state_interfaces();
+  EXPECT_DOUBLE_EQ(si[0]->get_optional().value(), 3.14);
+  EXPECT_DOUBLE_EQ(si[1]->get_optional().value(), 2.71);
+
+  EXPECT_EQ(hw_->on_deactivate(state), CallbackReturn::SUCCESS);
+}
+
+TEST_F(TestZenbeddedHardware, read_errors_when_state_times_out)
+{
+  hardware_interface::HardwareInfo info;
+  info.name = "test_hw_timeout";
+  info.hardware_parameters["zenoh_endpoint"] = "tcp/127.0.0.1:21555";
+  info.hardware_parameters["state_topic"] = "joint_states";
+  info.hardware_parameters["command_topic"] = "joint_commands";
+  info.hardware_parameters["schema_path"] = std::string(TEST_CONFIG_DIR) + "/interface_schema.yaml";
+  info.hardware_parameters["state_timeout_ms"] = "100";
+  hardware_interface::HardwareComponentInterfaceParams params;
+  params.hardware_info = info;
+  auto hw = std::make_unique<zenbedded::ZenbeddedHardware>();
+  ASSERT_EQ(hw->on_init(params), CallbackReturn::SUCCESS);
+
+  rclcpp_lifecycle::State state(1, "unconfigured");
+  ASSERT_EQ(hw->on_activate(state), CallbackReturn::SUCCESS);
+
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  EXPECT_EQ(hw->read(rclcpp::Time(0), rclcpp::Duration(0, 0)), hardware_interface::return_type::OK)
+    << "timeout must not fire before the first payload";
+
+  ASSERT_TRUE(feed_state_until_received(*hw));
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  EXPECT_EQ(
+    hw->read(rclcpp::Time(0), rclcpp::Duration(0, 0)), hardware_interface::return_type::ERROR);
+
+  EXPECT_EQ(hw->on_deactivate(state), CallbackReturn::SUCCESS);
+}
+
+TEST_F(TestZenbeddedHardware, state_timeout_disabled_by_default)
+{
+  rclcpp_lifecycle::State state(1, "unconfigured");
+  ASSERT_EQ(hw_->on_activate(state), CallbackReturn::SUCCESS);
+  ASSERT_TRUE(feed_state_until_received(*hw_));
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  EXPECT_EQ(
+    hw_->read(rclcpp::Time(0), rclcpp::Duration(0, 0)), hardware_interface::return_type::OK);
+  EXPECT_EQ(hw_->on_deactivate(state), CallbackReturn::SUCCESS);
 }
