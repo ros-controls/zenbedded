@@ -71,7 +71,11 @@ if(BUILD_TESTING)
       include
       ${CMAKE_CURRENT_BINARY_DIR}/include
     )
-    target_compile_definitions(test_interface_schema PRIVATE TEST_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/config")
+    target_compile_definitions(test_interface_schema PRIVATE
+      TEST_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/config"
+      PYTHON_EXECUTABLE="${Python3_EXECUTABLE}"
+      TIER2_GENERATOR="${PYTHON_GEN}"
+    )
     add_dependencies(test_interface_schema generate_interface_data)
 
   target_include_directories(test_zenbedded_hardware PRIVATE
