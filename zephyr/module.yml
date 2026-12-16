@@ -2,3 +2,5 @@ name: zenbedded
 build:
   cmake: zephyr
   kconfig: zephyr/Kconfig
+  settings:
+    snippet_root: zenbedded_common
