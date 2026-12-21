@@ -15,6 +15,7 @@
 #ifndef ZENBEDDED_HARDWARE_INTERFACE__ZENBEDDED_HARDWARE_HPP_
 #define ZENBEDDED_HARDWARE_INTERFACE__ZENBEDDED_HARDWARE_HPP_
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -83,6 +84,8 @@ private:
   std::string state_topic_;
   std::string command_topic_;
   rclcpp::Clock steady_clock_{RCL_STEADY_TIME};
+  int64_t state_timeout_ms_ = 0;
+  std::atomic<int64_t> last_state_ns_{0};
 };
 
 }  // namespace zenbedded
