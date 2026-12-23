@@ -98,7 +98,7 @@ InvertedPendulumTier1Hardware::on_export_command_interfaces()
 }
 
 void InvertedPendulumTier1Hardware::topic_callback(
-  const sensor_msgs::msg::JointState::SharedPtr msg)
+  const sensor_msgs::msg::JointState::ConstSharedPtr msg)
 {
   std::lock_guard<std::mutex> lock(state_mutex_);
   for (size_t i = 0; i < msg->name.size(); ++i)
