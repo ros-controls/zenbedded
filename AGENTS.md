@@ -73,24 +73,27 @@ it allocation-free. Unsure if code is RT? Say so.
 ## Build and test
 
 The repo has two sides, versioned together on `master`: ROS 2 host packages (`lyrical`) and
-Zephyr firmware. A change to `zenbedded_transport` affects both.
+Zephyr firmware. A change to `zenbedded_transport` affects both, so test both.
 
-Use the Docker environment of this repo (matches CI). If `docker info` does not work, stop
-and tell the user.
+Use Docker (matches CI). If `docker info` does not work, stop and tell the user.
+
+Host packages, in the CI image with the whole repo mounted:
+
+```bash
+docker run --rm -it -v zenbedded_ws_lyrical:/ws -v "$PWD":/ws/src/zenbedded \
+  -w /ws ghcr.io/ros-controls/ros:lyrical-ubuntu-testing bash
+apt-get update && rosdep install --from-paths src -y -i
+colcon build --packages-up-to <package_name>
+colcon test --packages-select <package_name>
+colcon test-result --verbose
+```
+
+Firmware, in the development image of this repo. Run the tests on `native_sim`, and build
+them for the ESP32-S3:
 
 ```bash
 docker compose up -d
 docker compose exec -it dev-env bash
-
-# Host packages:
-cd /ros2_ws
-apt-get update && rosdep update && rosdep install --from-paths src --ignore-src -r -y
-colcon build
-source install/setup.bash
-colcon test --packages-select <package_name>
-colcon test-result --verbose
-
-# Firmware: run the tests on native_sim, and build them for the ESP32-S3:
 cd /zephyr_ws
 "$ZEPHYR_BASE/scripts/twister" --testsuite-root tests \
   --platform native_sim/native/64 --platform esp32s3_devkitc/esp32s3/procpu \
@@ -106,10 +109,17 @@ or looser tolerances.
 
 ## Pre-commit
 
-From the repo root, with ROS sourced (`ament_*` hooks need it); fix everything:
+In the host package container, from the repo root; fix everything:
 
 ```bash
-pre-commit run -a
+# Once. Docker: the checkout belongs to another user, so git needs safe.directory.
+git config --global --add safe.directory "$PWD"
+apt-get install -y python3-venv \
+  ros-${ROS_DISTRO}-ament-{cppcheck,cpplint,lint-cmake,copyright}
+python3 -m venv ~/pre-commit-venv && ~/pre-commit-venv/bin/pip install pre-commit
+
+# With ROS sourced:
+~/pre-commit-venv/bin/pre-commit run -a
 ```
 
 ## Documentation
@@ -118,7 +128,8 @@ pre-commit run -a
 - Don't edit `CHANGELOG.rst`; it is generated at release.
 - `doc/` and each package's `doc/` are published on control.ros.org; update them with the
   code.
-- Getting started, simulators, supported robots and contributing pages live in
+- The getting started guide of this repo is `doc/getting_started.rst`. The general getting
+  started, simulators, supported robots and contributing pages live in
   [control.ros.org](https://github.com/ros-controls/control.ros.org) instead: if your
   change makes them wrong, tell the user, since it needs a separate PR there.
 
