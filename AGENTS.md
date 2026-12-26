@@ -83,8 +83,8 @@ Host packages, in the CI image with the whole repo mounted:
 docker run --rm -it -v zenbedded_ws_lyrical:/ws -v "$PWD":/ws/src/zenbedded \
   -w /ws ghcr.io/ros-controls/ros:lyrical-ubuntu-testing bash
 apt-get update && rosdep install --from-paths src -y -i
-colcon build --packages-up-to <package_name>
-colcon test --packages-select <package_name>
+colcon build
+colcon test
 colcon test-result --verbose
 ```
 
