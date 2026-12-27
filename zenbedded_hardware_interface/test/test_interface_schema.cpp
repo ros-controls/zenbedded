@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 #include "zenbedded_hardware_interface/generated/interface_data.h"
@@ -51,6 +52,22 @@ command_interfaces:
   right_wheel:
     velocity: float32
 )";
+
+  static constexpr const char * dotted_yaml = R"(
+state_interfaces:
+  imu:
+    orientation.x: float64
+    angular_velocity.z: float32
+command_interfaces:
+  wheel:
+    velocity: float64
+)";
+
+  static std::string read_file(const std::string & path)
+  {
+    std::ifstream in(path);
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+  }
 
   static constexpr const char * all_types_yaml = R"(
 state_interfaces:
@@ -253,4 +270,40 @@ TEST_F(TestInterfaceSchema, write_command_field_all_types)
   uint8_t u8_out;
   std::memcpy(&u8_out, buf.data() + 26, 1);
   EXPECT_EQ(u8_out, 12);
+}
+
+TEST_F(TestInterfaceSchema, dotted_field_names_stay_dotted_for_ros)
+{
+  auto schema = zenbedded::InterfaceSchema::from_yaml(dotted_yaml);
+  ASSERT_TRUE(schema.valid()) << schema.error();
+  ASSERT_EQ(schema.total_state_interfaces(), 2);
+  EXPECT_EQ(schema.state_fields()[0].component, "imu");
+  EXPECT_EQ(schema.state_fields()[0].field, "orientation.x");
+  EXPECT_EQ(schema.state_fields()[1].field, "angular_velocity.z");
+}
+
+TEST_F(TestInterfaceSchema, write_c_header_maps_dots_to_underscores)
+{
+  auto schema = zenbedded::InterfaceSchema::from_yaml(dotted_yaml);
+  ASSERT_TRUE(schema.valid()) << schema.error();
+  const std::string path = ::testing::TempDir() + "dotted_write_c_header.h";
+  ASSERT_TRUE(schema.write_c_header(path));
+  const std::string header = read_file(path);
+  EXPECT_THAT(header, ::testing::HasSubstr("double imu_orientation_x;"));
+  EXPECT_THAT(header, ::testing::HasSubstr("float imu_angular_velocity_z;"));
+  EXPECT_THAT(header, ::testing::Not(::testing::HasSubstr("orientation.x")));
+}
+
+TEST_F(TestInterfaceSchema, generator_script_maps_dots_to_underscores)
+{
+  const std::string yaml_path = ::testing::TempDir() + "dotted_schema.yaml";
+  const std::string header_path = ::testing::TempDir() + "dotted_generated.h";
+  std::ofstream(yaml_path) << dotted_yaml;
+  const std::string cmd = std::string(PYTHON_EXECUTABLE) + " " + TIER2_GENERATOR + " --yaml " +
+                          yaml_path + " --output " + header_path;
+  ASSERT_EQ(std::system(cmd.c_str()), 0);
+  const std::string header = read_file(header_path);
+  EXPECT_THAT(header, ::testing::HasSubstr("double imu_orientation_x;"));
+  EXPECT_THAT(header, ::testing::HasSubstr("float imu_angular_velocity_z;"));
+  EXPECT_THAT(header, ::testing::Not(::testing::HasSubstr("orientation.x")));
 }

@@ -27,6 +27,15 @@
 
 namespace zenbedded
 {
+namespace
+{
+int64_t steady_now_ns()
+{
+  return std::chrono::duration_cast<std::chrono::nanoseconds>(
+           std::chrono::steady_clock::now().time_since_epoch())
+    .count();
+}
+}  // namespace
 
 CallbackReturn ZenbeddedHardware::on_init(
   const hardware_interface::HardwareComponentInterfaceParams & params)
@@ -44,10 +53,13 @@ CallbackReturn ZenbeddedHardware::on_init(
     zenoh_mode_ = info_.hardware_parameters.count("zenoh_mode")
                     ? info_.hardware_parameters.at("zenoh_mode")
                     : "client";
+    state_timeout_ms_ = info_.hardware_parameters.count("state_timeout_ms")
+                          ? std::stoll(info_.hardware_parameters.at("state_timeout_ms"))
+                          : 0;
   }
-  catch (const std::out_of_range & e)
+  catch (const std::logic_error & e)
   {
-    RCLCPP_FATAL(rclcpp::get_logger("ZenbeddedHardware"), "Missing required URDF parameter");
+    RCLCPP_FATAL(rclcpp::get_logger("ZenbeddedHardware"), "Missing or invalid URDF parameter");
     return CallbackReturn::ERROR;
   }
 
@@ -74,7 +86,6 @@ CallbackReturn ZenbeddedHardware::on_init(
 
   hw_states_.resize(schema_.total_state_interfaces(), std::numeric_limits<double>::quiet_NaN());
   hw_commands_.resize(schema_.total_command_interfaces(), std::numeric_limits<double>::quiet_NaN());
-  state_buffer_.set(std::vector<uint8_t>(schema_.state_buffer_size(), 0));
   command_buffer_.resize(schema_.command_buffer_size(), 0);
 
   state_interfaces_.clear();
@@ -83,7 +94,7 @@ CallbackReturn ZenbeddedHardware::on_init(
   {
     const auto & f = schema_.state_fields()[i];
     auto si = std::make_shared<hardware_interface::StateInterface>(f.component, f.field);
-    std::ignore = si->set_value(0.0);
+    std::ignore = si->set_value(hw_states_[i]);
     state_interfaces_.push_back(si);
     REGISTER_ROS2_CONTROL_INTROSPECTION(f.component + "/" + f.field, &hw_states_[i]);
   }
@@ -124,6 +135,7 @@ ZenbeddedHardware::on_export_command_interfaces()
 
 CallbackReturn ZenbeddedHardware::on_activate(const rclcpp_lifecycle::State & /*previous_state*/)
 {
+  last_state_ns_ = 0;
   try
   {
     auto config = zenoh::Config::create_default();
@@ -146,23 +158,15 @@ CallbackReturn ZenbeddedHardware::on_activate(const rclcpp_lifecycle::State & /*
           return;
         }
         state_buffer_.set(std::move(bytes));
+        if (last_state_ns_.exchange(steady_now_ns()) == 0)
+        {
+          RCLCPP_INFO(rclcpp::get_logger("ZenbeddedHardware"), "First state payload received");
+        }
       },
       []() {}, zenoh::Session::SubscriberOptions::create_default(), nullptr));
 
     command_pub_ = std::make_unique<zenoh::Publisher>(session_->declare_publisher(
       zenoh::KeyExpr(command_topic_), zenoh::Session::PublisherOptions::create_default(), nullptr));
-
-    for (size_t i = 0; i < hw_states_.size(); i++)
-    {
-      if (std::isnan(hw_states_[i]))
-      {
-        hw_states_[i] = 0;
-      }
-      if (i < state_interfaces_.size())
-      {
-        std::ignore = state_interfaces_[i]->set_value(hw_states_[i]);
-      }
-    }
 
     for (size_t i = 0; i < hw_commands_.size(); i++)
     {
@@ -212,6 +216,20 @@ hardware_interface::return_type ZenbeddedHardware::read(
         }
       }
     });
+
+  const int64_t last = last_state_ns_.load();
+  if (state_timeout_ms_ > 0 && last != 0)
+  {
+    const int64_t age_ms = (steady_now_ns() - last) / 1000000;
+    if (age_ms > state_timeout_ms_)
+    {
+      RCLCPP_ERROR_THROTTLE(
+        rclcpp::get_logger("ZenbeddedHardware"), steady_clock_, 1000,
+        "No state payload for %ld ms (state_timeout_ms %ld)", static_cast<long>(age_ms),
+        static_cast<long>(state_timeout_ms_));
+      return hardware_interface::return_type::ERROR;
+    }
+  }
   return hardware_interface::return_type::OK;
 }
 

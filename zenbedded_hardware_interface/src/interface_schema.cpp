@@ -15,6 +15,7 @@
 
 #include <yaml-cpp/yaml.h>
 
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -178,6 +179,13 @@ const char * field_type_to_c_type(FieldType type)
   return "unknown";
 }
 
+std::string c_field_name(const FlatField & f)
+{
+  std::string name = f.component + "_" + f.field;
+  std::replace(name.begin(), name.end(), '.', '_');
+  return name;
+}
+
 }  // namespace
 
 bool InterfaceSchema::write_c_header(const std::string & output_path) const
@@ -205,7 +213,7 @@ bool InterfaceSchema::write_c_header(const std::string & output_path) const
 
   for (const auto & f : state_flat_fields_)
   {
-    out << "  " << field_type_to_c_type(f.type) << " " << f.component << "_" << f.field << ";\n";
+    out << "  " << field_type_to_c_type(f.type) << " " << c_field_name(f) << ";\n";
   }
 
   out << "} zenbedded_state_t;\n\n";
@@ -213,7 +221,7 @@ bool InterfaceSchema::write_c_header(const std::string & output_path) const
 
   for (const auto & f : command_flat_fields_)
   {
-    out << "  " << field_type_to_c_type(f.type) << " " << f.component << "_" << f.field << ";\n";
+    out << "  " << field_type_to_c_type(f.type) << " " << c_field_name(f) << ";\n";
   }
 
   out << "} zenbedded_command_t;\n";
