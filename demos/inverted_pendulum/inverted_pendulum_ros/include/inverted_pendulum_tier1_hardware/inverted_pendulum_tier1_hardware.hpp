@@ -63,7 +63,7 @@ public:
     const rclcpp::Time & time, const rclcpp::Duration & period) override;
 
 private:
-  void topic_callback(const sensor_msgs::msg::JointState::SharedPtr msg);
+  void topic_callback(const sensor_msgs::msg::JointState::ConstSharedPtr msg);
 
   std::string state_topic_{"/zenbedded/inverted_pendulum/state"};
   std::string command_topic_{"/zenbedded/inverted_pendulum/cmd"};
