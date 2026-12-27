@@ -28,7 +28,7 @@ import rclpy
 from ament_index_python.packages import get_package_share_directory
 from controller_manager_msgs.srv import ListControllers, ListHardwareInterfaces
 
-from controller_manager.test_utils import (
+from controller_manager_testing.test_utils import (
     check_controllers_running,
     check_if_js_published,
     check_node_running,

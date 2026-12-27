@@ -31,7 +31,7 @@ from rclpy.qos import QoSHistoryPolicy, QoSProfile, QoSReliabilityPolicy
 from sensor_msgs.msg import JointState
 
 from ament_index_python.packages import get_package_share_directory
-from controller_manager.test_utils import check_controllers_running, check_node_running
+from controller_manager_testing.test_utils import check_controllers_running, check_node_running
 
 
 @pytest.mark.rostest
