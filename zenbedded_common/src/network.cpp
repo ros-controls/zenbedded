@@ -31,6 +31,8 @@
 #include <zenbedded_common/usbd.h>
 #include <zephyr/usb/usbd.h>
 #endif
+#endif
+
 #if defined(CONFIG_NET_CONFIG_SETTINGS)
 #include <zephyr/net/net_config.h>
 #endif
@@ -39,7 +41,6 @@
 #endif
 #if defined(CONFIG_NET_DHCPV4_SERVER)
 #include <zephyr/net/dhcpv4_server.h>
-#endif
 #endif
 
 #include <zephyr/kernel.h>
@@ -239,6 +240,66 @@ int init_usbd(net_if * iface)
 }
 #endif  // CONFIG_ZENBEDDED_COMMON_USB_CDC
 
+#if defined(CONFIG_ZENBEDDED_COMMON_ETHERNET)
+
+// helper functions from v4.5 should be used when available, this can return wifi interfaces
+// https://github.com/zephyrproject-rtos/zephyr/commit/1149d843df15826eb37e33de2b8bc84dcc0852b9
+
+int init_eth(net_if * iface)
+{
+  if (iface == nullptr)
+  {
+    iface = net_if_get_first_by_type(&NET_L2_GET_NAME(ETHERNET));
+    if (iface == nullptr)
+    {
+      LOG_ERR("No Ethernet interface");
+      return -ENOTCONN;
+    }
+  }
+
+  int eth_ret = net_if_up(iface);
+  if (eth_ret < 0 && eth_ret != -EALREADY)
+  {
+    return eth_ret;
+  }
+
+  uint32_t eth_up_timer = k_uptime_get_32();
+  while (!net_if_is_up(iface))
+  {
+    if (k_uptime_get_32() - eth_up_timer > 5000)
+    {
+      LOG_ERR("Ethernet interface not ready within %u ms", 5000);
+      return -ENOTCONN;
+    }
+    k_sleep(K_MSEC(100));
+  }
+
+#if defined(CONFIG_NET_DHCPV4)
+  net_dhcpv4_start(iface);
+#endif
+
+  uint32_t timer = k_uptime_get_32();
+  while (net_if_ipv4_get_global_addr(iface, NET_ADDR_PREFERRED) == nullptr)
+  {
+    if (k_uptime_get_32() - timer > kIpv4AcquireTimeout)
+    {
+      LOG_ERR("No IPv4 address on Ethernet within %u ms; check configuration", kIpv4AcquireTimeout);
+      return -ETIMEDOUT;
+    }
+    k_sleep(K_MSEC(200));
+  }
+
+  return 0;
+}
+#else
+int init_eth(net_if * iface)
+{
+  (void)iface;
+  LOG_WRN("Ethernet transport not enabled in Kconfig");
+  return -ENOTSUP;
+}
+#endif  // CONFIG_ZENBEDDED_COMMON_ETHERNET
+
 int init_network()
 {
 #if defined(CONFIG_ZENBEDDED_COMMON_USB_CDC) && defined(CONFIG_ZENBEDDED_COMMON_WIFI)
@@ -266,6 +327,8 @@ int init_network()
   return init_usbd();
 #elif defined(CONFIG_ZENBEDDED_COMMON_WIFI)
   return init_wifi();
+#elif defined(CONFIG_ZENBEDDED_COMMON_ETHERNET)
+  return init_eth();
 #else
   LOG_WRN("No network transport enabled in Kconfig");
   return 0;
@@ -306,6 +369,17 @@ bool is_wifi_ready()
     iface = net_if_get_default();
   }
 #endif
+  return iface != nullptr && net_if_is_up(iface) &&
+         (net_if_ipv4_get_global_addr(iface, NET_ADDR_PREFERRED) != nullptr);
+#else
+  return false;
+#endif
+}
+
+bool is_eth_ready()
+{
+#if defined(CONFIG_ZENBEDDED_COMMON_ETHERNET)
+  struct net_if * iface = net_if_get_first_by_type(&NET_L2_GET_NAME(ETHERNET));
   return iface != nullptr && net_if_is_up(iface) &&
          (net_if_ipv4_get_global_addr(iface, NET_ADDR_PREFERRED) != nullptr);
 #else

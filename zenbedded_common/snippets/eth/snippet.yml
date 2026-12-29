@@ -1,0 +1,4 @@
+name: eth
+append:
+  EXTRA_CONF_FILE: eth.conf
+  EXTRA_DTC_OVERLAY_FILE: eth.overlay
