@@ -106,6 +106,16 @@ config ZENBEDDED_ZENOH_LOCATOR
       For UDP Peer: Enter Multicast endpoint (e.g., 224.0.0.123:7447).
       The transport layer will automatically prepend "udp/" or "tcp/".
 
+config ZENBEDDED_SOCKET_TIMEOUT_MS
+    int "Zenoh socket timeout (ms)"
+    default 1000
+    range 1 60000
+    help
+      How long zenoh-pico waits on a socket read before giving up.
+      Too short a value makes the connection fail on slow networks.
+      Zephyr's native network stack ignores it unless
+      CONFIG_NET_CONTEXT_RCVTIMEO is enabled.
+
 config ZENBEDDED_TRANSPORT_DYNAMIC_PORT_OVERRIDE
     bool "Enable runtime dynamic Zenoh port override from environment"
     default n
