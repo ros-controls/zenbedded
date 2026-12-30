@@ -47,7 +47,7 @@ config ZENBEDDED_COMMON_ETHERNET
     default n
     select NET_L2_ETHERNET
     help
-      Connect over Ethernet for wired communication.
+      Connect over Ethernet for wired communication, this mode cannot be used with Wi-Fi or USB CDC.
 
 config NET_MAX_CONTEXTS
     default 10 if ZENBEDDED_COMMON_USB_CDC && ZENBEDDED_COMMON_WIFI
