@@ -38,6 +38,14 @@ int init_wifi(net_if * iface = nullptr);
 int init_usbd(net_if * iface = nullptr);
 
 /**
+ * @brief Initialize and bring up Ethernet network interface.
+ *
+ * @param iface Target interface (or nullptr to auto-discover first device).
+ * @return 0 on success, negative errno on failure or timeout.
+ */
+int init_eth(net_if * iface = nullptr);
+
+/**
  * @brief Initialize all enabled network interfaces (USB CDC ECM and/or Wi-Fi).
  *
  * Supports bringing up both interfaces simultaneously when both are enabled.
@@ -61,6 +69,13 @@ bool is_usbd_ready();
  * @return true if Wi-Fi interface is up and has an active IPv4 address.
  */
 bool is_wifi_ready();
+
+/**
+ * @brief Checks whether the Ethernet interface has carrier and an assigned IPv4 address.
+ *
+ * @return true if Ethernet interface is up and has an active IPv4 address.
+ */
+bool is_eth_ready();
 
 /**
  * @brief Extracts the port from an arbitrary target locator and constructs a USB peer locator.

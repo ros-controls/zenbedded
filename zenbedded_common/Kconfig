@@ -42,6 +42,13 @@ config ZENBEDDED_COMMON_WIFI
     help
       Connect over 802.11 Wi-Fi station mode using stored credentials.
 
+config ZENBEDDED_COMMON_ETHERNET
+    bool "Ethernet Interface"
+    default n
+    select NET_L2_ETHERNET
+    help
+      Connect over Ethernet for wired communication, this mode cannot be used with Wi-Fi or USB CDC.
+
 config NET_MAX_CONTEXTS
     default 10 if ZENBEDDED_COMMON_USB_CDC && ZENBEDDED_COMMON_WIFI
 
@@ -127,5 +134,32 @@ if ZENBEDDED_COMMON_USB_CDC
         default n if ZENBEDDED_USB_CDC_DHCPV4_SERVER
 
 endif # ZENBEDDED_COMMON_USB_CDC
+
+if ZENBEDDED_COMMON_ETHERNET
+
+    config ZENBEDDED_ETHERNET_STATIC_IP
+        bool "Configure static IPv4 address on Ethernet interface"
+        default y
+        select NET_CONFIG_SETTINGS
+        help
+          Configure deterministic static IPv4 address for the Ethernet interface.
+
+    config ZENBEDDED_ETHERNET_MY_IPV4_ADDR
+        string "Device Ethernet IPv4 address"
+        depends on ZENBEDDED_ETHERNET_STATIC_IP
+        default "192.168.1.10"
+
+    config ZENBEDDED_ETHERNET_NETMASK
+        string "Device Ethernet IPv4 Netmask"
+        depends on ZENBEDDED_ETHERNET_STATIC_IP
+        default "255.255.255.0"
+
+    config NET_CONFIG_MY_IPV4_ADDR
+        default ZENBEDDED_ETHERNET_MY_IPV4_ADDR if ZENBEDDED_ETHERNET_STATIC_IP
+
+    config NET_CONFIG_MY_IPV4_NETMASK
+        default ZENBEDDED_ETHERNET_NETMASK if ZENBEDDED_ETHERNET_STATIC_IP
+
+endif # ZENBEDDED_COMMON_ETHERNET
 
 endif # ZENBEDDED_COMMON
